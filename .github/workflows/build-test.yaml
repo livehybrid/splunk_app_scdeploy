@@ -30,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.v.outputs.matrix }}
+      runners: ${{ steps.v.outputs.runners }}
     steps:
       - id: v
         uses: livehybrid/deploy-splunk-app-action/splunk-versions@v1
@@ -87,12 +88,11 @@ jobs:
     # mappings (the Makefile's dynamic-port discovery is for local/GitLab use).
     if: github.actor != 'dependabot[bot]'
     needs: splunk-versions
-    # Splunk 10.4 still runs the KV store on MongoDB, and its mongod refuses to
-    # start on Linux 6.19+ (SERVER-121912). ubuntu-24.04 now runs kernel 7.0,
-    # ubuntu-22.04 runs 6.8 (and still has Python 3.9), so the 10.4 leg runs
-    # there; without it the token tests skip on 10.4. 10.6 uses the Postgres
-    # KV store.
-    runs-on: ${{ matrix.splunk == '10.4' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
+    # The runner each Splunk version needs comes from splunk-versions.json:
+    # Splunk 10.4's MongoDB KV store refuses Linux 6.19+ (SERVER-121912), so
+    # its leg runs on ubuntu-22.04 (kernel 6.8, still with Python 3.9); without
+    # it the token tests skip on 10.4.
+    runs-on: ${{ fromJSON(needs.splunk-versions.outputs.runners)[matrix.splunk] }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -139,6 +139,9 @@ jobs:
           working-directory: .
           compose-args: -f docker-compose.yml -f docker-compose.ci.yml
           wait-timeout: "600"
+          # The token tests need the KV store; fail here rather than skip them.
+          kvstore: require
+          splunk-password: Chang3d!
 
       - name: Run pytest
         run: |
