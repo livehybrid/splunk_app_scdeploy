@@ -24,13 +24,22 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
+  # The Splunk versions CI tests come from one file in
+  # livehybrid/deploy-splunk-app-action (splunk-versions.json).
+  splunk-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.v.outputs.matrix }}
+    steps:
+      - id: v
+        uses: livehybrid/deploy-splunk-app-action/splunk-versions@v1
+
   package:
-    # ubuntu-24.04 because ubuntu-latest (26.04) has no Python 3.9, which the
-    # add-on build and Splunk 10.1-and-earlier parity need.
+    # ubuntu-24.04 because ubuntu-latest (26.04) has no Python 3.9.
     runs-on: ubuntu-24.04
     steps:
       - name: Package app
-        uses: livehybrid/deploy-splunk-app-action@main
+        uses: livehybrid/deploy-splunk-app-action@v1
         with:
           python-version: "3.9"
 
@@ -77,40 +86,33 @@ jobs:
     # This job runs it against the repo's own docker Splunk with fixed port
     # mappings (the Makefile's dynamic-port discovery is for local/GitLab use).
     if: github.actor != 'dependabot[bot]'
+    needs: splunk-versions
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # 10.0 runs the custom command on Python 3.9, 10.2 and 10.6 on Python
-        # 3.13 (commands.conf python.required = 3.13).
-        splunk: ["10.0", "10.2", "10.6.0"]
+        # Every leg runs the custom command on Python 3.13 (commands.conf
+        # python.required = 3.13).
+        splunk: ${{ fromJSON(needs.splunk-versions.outputs.matrix) }}
         include:
-          # test_splunk_internal_errors only filters noise known to 10.2. On
-          # 10.0 and 10.6 Splunk's own apps log platform errors (KV store
+          # test_splunk_internal_errors filters only the noise known to 10.2 (and
+          # 10.4). On 10.6 Splunk's own apps log platform errors (KV store
           # password-store ACL, LspConnectionManager) that are not this app's,
-          # so the check runs on the 10.2 leg only.
-          - splunk: "10.0"
-            pytest_extra: "--deselect tests/test_addon.py::Test_App::test_splunk_internal_errors"
-          - splunk: "10.6.0"
+          # so the check runs on the 10.4 leg only.
+          - splunk: "10.6"
             pytest_extra: "--deselect tests/test_addon.py::Test_App::test_splunk_internal_errors"
     env:
       APP_ID: splunk_app_scdeploy
-      SPLUNK_VERSION: ${{ matrix.splunk }}
     steps:
       - name: Checkout code (with submodules)
         uses: actions/checkout@v7
         with:
           submodules: true
 
-      # Splunk refuses searches below 5 GB free in its dispatch dir; a Splunk
-      # image or two left ubuntu-24.04 at ~13 GB (TA-aws-health, 26 Nov 2026).
-      # Drop preinstalled toolchains no job here uses.
       - name: Free runner disk
-        run: |
-          df -h / | tail -1
-          sudo rm -r -f /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          df -h / | tail -1
+        uses: livehybrid/deploy-splunk-app-action/splunk-docker/free-disk@v1
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -125,24 +127,15 @@ jobs:
       - name: Build app (ucc-gen)
         run: make build
 
-      - name: Start Splunk (fixed ports)
-        run: |
-          cat > docker-compose.ci-ports.yml <<'EOF'
-          services:
-            splunk:
-              ports:
-                - "8000:8000"
-                - "8088:8088"
-                - "8089:8089"
-          EOF
-          docker compose -f docker-compose.yml -f docker-compose.ci-ports.yml up -d --build
-          # wait for the container's ansible provisioning to finish
-          for i in $(seq 1 60); do
-            docker compose logs splunk 2>/dev/null | grep -q 'Ansible playbook complete' && break
-            sleep 10
-          done
-          docker compose logs splunk 2>/dev/null | grep -q 'Ansible playbook complete' || {
-            echo 'Splunk never became ready'; docker compose logs --tail 100 splunk; exit 1; }
+      - name: Start Splunk (fixed ports, wait for provisioning)
+        # Builds docker/splunk/Dockerfile on the resolved image; see
+        # docker-compose.ci.yml.
+        uses: livehybrid/deploy-splunk-app-action/splunk-docker/start@v1
+        with:
+          version: ${{ matrix.splunk }}
+          working-directory: .
+          compose-args: -f docker-compose.yml -f docker-compose.ci.yml
+          wait-timeout: "600"
 
       - name: Run pytest
         run: |
@@ -155,16 +148,22 @@ jobs:
 
       - name: Splunk logs on failure
         if: failure()
-        run: docker compose logs --tail 200 splunk || true
+        uses: livehybrid/deploy-splunk-app-action/splunk-docker/logs@v1
+        with:
+          working-directory: .
+          tail: "200"
 
       - name: Tear down
         if: always()
-        run: docker compose down -v || true
+        uses: livehybrid/deploy-splunk-app-action/splunk-docker/teardown@v1
+        with:
+          working-directory: .
+          compose-args: -f docker-compose.yml -f docker-compose.ci.yml
 
   appinspect:
     name: quality-appinspect
     needs: package
-    uses: livehybrid/deploy-splunk-app-action/.github/workflows/appinspect-cli.yml@main
+    uses: livehybrid/deploy-splunk-app-action/.github/workflows/appinspect-cli.yml@v1
     with:
       tags: "cloud,future,private_victoria"
     secrets:
@@ -174,7 +173,7 @@ jobs:
     name: quality-appinspect-api
     needs:
       - appinspect
-    uses: livehybrid/deploy-splunk-app-action/.github/workflows/appinspect-api.yml@main
+    uses: livehybrid/deploy-splunk-app-action/.github/workflows/appinspect-api.yml@v1
     secrets:
       splunkbase_username: ${{ secrets.SPLUNKBASE_USERNAME }}
       splunkbase_password: ${{ secrets.SPLUNKBASE_PASSWORD }}
@@ -186,4 +185,4 @@ jobs:
       - appinspect
       - verify-package
       - pytest-integration
-    uses: livehybrid/deploy-splunk-app-action/.github/workflows/publish.yml@main
+    uses: livehybrid/deploy-splunk-app-action/.github/workflows/publish.yml@v1
