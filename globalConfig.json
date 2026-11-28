@@ -746,42 +746,6 @@
                 "name": "cffi",
                 "version": "2.0.0",
                 "os": "linux",
-                "target": "3rdparty/linux/x86_64/python39",
-                "python_version": "39",
-                "dependencies": true,
-                "platform": "manylinux2014_x86_64"
-            },
-            {
-                "name": "pynacl",
-                "version": "1.6.1",
-                "os": "linux",
-                "target": "3rdparty/linux/x86_64/python39",
-                "python_version": "39",
-                "dependencies": true,
-                "platform": "manylinux2014_x86_64"
-            },
-            {
-                "name": "cffi",
-                "version": "2.0.0",
-                "os": "linux",
-                "target": "3rdparty/linux/aarch64/python39",
-                "python_version": "39",
-                "dependencies": true,
-                "platform": "manylinux2014_aarch64"
-            },
-            {
-                "name": "pynacl",
-                "version": "1.6.1",
-                "os": "linux",
-                "target": "3rdparty/linux/aarch64/python39",
-                "python_version": "39",
-                "dependencies": true,
-                "platform": "manylinux2014_aarch64"
-            },
-            {
-                "name": "cffi",
-                "version": "2.0.0",
-                "os": "linux",
                 "target": "3rdparty/linux/x86_64/python313",
                 "python_version": "313",
                 "dependencies": true,

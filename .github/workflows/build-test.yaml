@@ -36,13 +36,12 @@ jobs:
         uses: livehybrid/deploy-splunk-app-action/splunk-versions@v1
 
   package:
-    # ubuntu-24.04 because ubuntu-latest (26.04) has no Python 3.9.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Package app
         uses: livehybrid/deploy-splunk-app-action@v1
         with:
-          python-version: "3.9"
+          check-vendored-python: require
 
   verify-package:
     name: verify package metadata
@@ -90,7 +89,7 @@ jobs:
     needs: splunk-versions
     # The runner each Splunk version needs comes from splunk-versions.json:
     # Splunk 10.4's MongoDB KV store refuses Linux 6.19+ (SERVER-121912), so
-    # its leg runs on ubuntu-22.04 (kernel 6.8, still with Python 3.9); without
+    # its leg runs on ubuntu-22.04 (kernel 6.8); without
     # it the token tests skip on 10.4.
     runs-on: ${{ fromJSON(needs.splunk-versions.outputs.runners)[matrix.splunk] }}
     timeout-minutes: 45
@@ -119,7 +118,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.9'
+          python-version: "3.13"
           cache: 'pip'
 
       - name: Install Poetry + dependencies

@@ -17,8 +17,8 @@ python_version = "".join(str(x) for x in sys.version_info[:2])
 
 # Native wheels (cffi, pynacl) are vendored per interpreter by ucc-gen under
 # lib/3rdparty/linux/<arch>/python<XY> (see os-dependentLibraries in
-# globalConfig.json). Pick the directory for the running interpreter, so the
-# same package works on Splunk 10.0/10.1 (Python 3.9) and 10.2+ (Python 3.13).
+# globalConfig.json). Pick the directory for the running interpreter: every
+# supported Splunk (10.4+) runs the app on Python 3.13, so only python313 ships.
 if platform.startswith("linux"):
 	import platform as platform_module
 	architecture = platform_module.machine()
