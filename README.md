@@ -203,7 +203,7 @@ See each script's `--help` for usage information.
 ## Dependencies
 
 The testing infrastructure requires:
-- Python 3.9+
+- Python 3.13
 - 1Password CLI (`op`) or 1Password Connect SDK
 - Splunk SDK (`splunk-sdk`)
 - Additional Python packages: `solnlib`, `requests`, `boto3`
