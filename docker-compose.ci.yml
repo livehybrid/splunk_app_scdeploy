@@ -2,11 +2,19 @@
 # shared splunk-docker/start action resolved (it sets SPLUNK_IMAGE_TAG). The
 # image inherits splunk/splunk's own healthcheck, which turns healthy once the
 # container's Ansible provisioning is complete, so `up --wait` waits for that.
+#
+# HOST_UID/HOST_GID keep the image's own splunk uid/gid (41812). The Dockerfile's
+# default remap to 1000 is for local bind mounts; it leaves the image's
+# var/lib/splunk/kvstore owned by the old uid, so mongod exits on the Mongo KV
+# store releases (10.2, 10.4) and the token tests skip. The runner user is not
+# 1000 either, so the remap buys nothing in CI.
 services:
   splunk:
     build:
       args:
         SPLUNK_VERSION: ${SPLUNK_IMAGE_TAG:?SPLUNK_IMAGE_TAG is set by splunk-docker/start}
+        HOST_UID: "41812"
+        HOST_GID: "41812"
     ports:
       - "8000:8000"
       - "8088:8088"
