@@ -87,7 +87,12 @@ jobs:
     # mappings (the Makefile's dynamic-port discovery is for local/GitLab use).
     if: github.actor != 'dependabot[bot]'
     needs: splunk-versions
-    runs-on: ubuntu-24.04
+    # Splunk 10.4 still runs the KV store on MongoDB, and its mongod refuses to
+    # start on Linux 6.19+ (SERVER-121912). ubuntu-24.04 now runs kernel 7.0,
+    # ubuntu-22.04 runs 6.8 (and still has Python 3.9), so the 10.4 leg runs
+    # there; without it the token tests skip on 10.4. 10.6 uses the Postgres
+    # KV store.
+    runs-on: ${{ matrix.splunk == '10.4' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -95,15 +100,13 @@ jobs:
         # Every leg runs the custom command on Python 3.13 (commands.conf
         # python.required = 3.13).
         splunk: ${{ fromJSON(needs.splunk-versions.outputs.matrix) }}
-        include:
-          # test_splunk_internal_errors filters only the noise known to 10.2 (and
-          # 10.4). On 10.6 Splunk's own apps log platform errors (KV store
-          # password-store ACL, LspConnectionManager) that are not this app's,
-          # so the check runs on the 10.4 leg only.
-          - splunk: "10.6"
-            pytest_extra: "--deselect tests/test_addon.py::Test_App::test_splunk_internal_errors"
     env:
       APP_ID: splunk_app_scdeploy
+      # test_splunk_internal_errors filters only the noise known to the MongoDB
+      # KV store releases (10.2, 10.4). On 10.6 Splunk's own apps log platform
+      # errors (KV store password-store ACL, LspConnectionManager) that are not
+      # this app's, so the check runs on the 10.4 leg only.
+      PYTEST_EXTRA: ${{ matrix.splunk != '10.4' && '--deselect tests/test_addon.py::Test_App::test_splunk_internal_errors' || '' }}
     steps:
       - name: Checkout code (with submodules)
         uses: actions/checkout@v7
@@ -144,7 +147,7 @@ jobs:
             --splunk-host=localhost --splunk-port=8089 \
             --splunk-user=admin --splunk-password='Chang3d!' \
             --splunk-hec-port=8088 --splunk-hec-token=abcd1234 \
-            --splunkweb-port=8000 ${{ matrix.pytest_extra }}
+            --splunkweb-port=8000 $PYTEST_EXTRA
 
       - name: Splunk logs on failure
         if: failure()
