@@ -12,6 +12,10 @@ updates:
         applies-to: version-updates
         patterns:
           - "splunk*"
+    ignore:
+      # 7.x needs splunk_cim_models and breaks both Splunk pytest legs; revisit deliberately.
+      - dependency-name: "pytest-splunk-addon"
+        versions: [">=6"]
     open-pull-requests-limit: 10
   - package-ecosystem: "github-actions"
     target-branch: "main"
