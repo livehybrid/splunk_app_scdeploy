@@ -41,6 +41,7 @@ jobs:
   package:
     if: github.repository == 'livehybrid/splunk_app_scdeploy' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Package app
         uses: livehybrid/deploy-splunk-app-action@v1
