@@ -60,6 +60,8 @@ jobs:
       APP_ID: splunk_app_scdeploy
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # tags, for the expected version below
 
       - uses: actions/setup-python@v7
         with:
@@ -75,7 +77,11 @@ jobs:
         shell: bash
         run: |
           # Recomputed from git, independently of the packaging action.
-          V="1.0.0+$(git rev-parse --short HEAD)"
+          # Same rule as deploy-splunk-app-action v1.5.2+: an untagged build is stamped from the newest
+          # vX.Y.Z tag reachable from HEAD (1.0.0 when there is none); a tag build uses its own tag.
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then B="${GITHUB_REF#refs/tags/v}"
+          else L=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null || true); B="${L#v}"; B="${B:-1.0.0}"; fi
+          V="$B+$(git rev-parse --short HEAD)"
           P=$(ls dist/*.tar.gz | head -1)
           [[ -f "$P" ]] || { echo "::error::no package in dist/"; exit 1; }
           echo "version=$V" >> "$GITHUB_OUTPUT"
