@@ -65,6 +65,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history and tags: an untagged build is stamped from the last
+          # release tag reachable from HEAD (deploy-splunk-app-action #44).
+          fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
           name: dist
@@ -74,7 +78,11 @@ jobs:
         # git, independently of the shared action's version step.
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="1.0.0"; fi
+          # Tag build: the tag. Otherwise the last vX.Y.Z tag reachable from HEAD
+          # (date versions such as v2026.11.29 match too), 1.0.0 if there is none.
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"
+          else L=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null || true); V="${L#v}"; V="${V:-1.0.0}"; fi
+          echo "expected version base: $V"
           export WANT_VERSION="${V}+$(git rev-parse --short HEAD)"
           python3 - dist/*.tar.gz <<'PY'
           import configparser, json, os, sys, tarfile
