@@ -11,3 +11,10 @@ services:
       - "8000:8000"
       - "8088:8088"
       - "8089:8089"
+  # 1Password Connect stand-in (docker/mock/mock_op_connect.py). The app reaches
+  # it as http://mock:8080; the tests read its request log on localhost:8081.
+  mock:
+    build:
+      context: ./docker/mock
+    ports:
+      - "8081:8080"
