@@ -19,3 +19,10 @@ vars.sh
 # the test env comes from the pyproject pins instead.
 poetry.lock
 build/
+
+# Playwright
+e2e/node_modules/
+e2e/e2e-results/
+
+# Shared UCC page helpers, installed in CI by livehybrid/deploy-splunk-app-action/playwright
+e2e/ucc/ucc-helpers.js
