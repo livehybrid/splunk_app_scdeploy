@@ -110,7 +110,7 @@ jobs:
     # This job runs it against the repo's own docker Splunk with fixed port
     # mappings (the Makefile's dynamic-port discovery is for local/GitLab use).
     if: github.actor != 'dependabot[bot]' && needs.splunk-versions.outputs.full == 'true'
-    needs: splunk-versions
+    needs: [splunk-versions, package]
     # The runner each Splunk version needs comes from splunk-versions.json:
     # Splunk 10.4's MongoDB KV store refuses Linux 6.19+ (SERVER-121912), so
     # its leg runs on ubuntu-22.04 (kernel 6.8); without
@@ -150,8 +150,29 @@ jobs:
           pip install --upgrade pip poetry
           poetry install --no-root
 
-      - name: Build app (ucc-gen)
-        run: make build
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+
+      - name: Unpack the shipped tarball into output/app
+        # The tests install the artefact the release ships (dist/*.tar.gz from the
+        # package job), not a second `make build` made here. docker-compose.yml
+        # mounts output/app as the app directory.
+        id: unpack
+        shell: bash
+        run: |
+          set -euo pipefail
+          tarballs=(dist/${APP_ID}-*.tar.gz)
+          [ "${#tarballs[@]}" = 1 ] && [ -f "${tarballs[0]}" ] || { echo "::error::expected one dist tarball, found ${#tarballs[@]}"; exit 1; }
+          rm -r -f output && mkdir -p output/app
+          tar -xzf "${tarballs[0]}" -C output/app --strip-components=1
+          # The version the package declares, read from the tarball itself.
+          v=$(tar -xzOf "${tarballs[0]}" "${APP_ID}/default/app.conf" | sed -n 's/^version *= *//p' | head -n 1)
+          [ -n "$v" ] || { echo "::error::no version in the tarball's app.conf"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "::notice::Testing ${tarballs[0]} (app.conf version $v)"
 
       - name: Start Splunk (fixed ports, wait for provisioning)
         # Builds docker/splunk/Dockerfile on the resolved image; see
@@ -165,8 +186,14 @@ jobs:
           # The token tests need the KV store; fail here rather than skip them.
           kvstore: require
           splunk-password: Chang3d!
+          # Splunk writes local/ into the bind-mounted app (the tests save destinations).
+          app-dir: output/app
 
       - name: Run pytest
+        env:
+          # The version the shipped tarball declares; tests/test_installed_version.py
+          # checks the running app reports the same string.
+          EXPECT_APP_VERSION: ${{ steps.unpack.outputs.version }}
         run: |
           poetry run pytest tests/ -v -ra \
             --splunk-type=external \
