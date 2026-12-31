@@ -173,6 +173,11 @@ jobs:
           [ -n "$v" ] || { echo "::error::no version in the tarball's app.conf"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "::notice::Testing ${tarballs[0]} (app.conf version $v)"
+          # A second, untouched copy for the upgrade test: output/app is the running app
+          # (Splunk writes into it, and the test swaps its contents), so the build the
+          # upgrade installs must come from somewhere else.
+          rm -r -f build && mkdir -p "build/${APP_ID}"
+          tar -xzf "${tarballs[0]}" -C "build/${APP_ID}" --strip-components=1
 
       - name: Start Splunk (fixed ports, wait for provisioning)
         # Builds docker/splunk/Dockerfile on the resolved image; see
@@ -201,6 +206,22 @@ jobs:
             --splunk-user=admin --splunk-password='Chang3d!' \
             --splunk-hec-port=8088 --splunk-hec-token=abcd1234 \
             --splunkweb-port=8000 $PYTEST_EXTRA
+
+      # Last, because it swaps the app under Splunk and restarts it: the latest GitHub
+      # release, configured through its own handlers, then this build over it
+      # (tests/upgrade/upgrade_from_release.py). Also after a red suite, so one run
+      # says whether an upgrade works.
+      - name: Upgrade from the latest release
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+          SPLUNK_MGMT_URL: https://localhost:8089
+          SPLUNK_USER: admin
+          SPLUNK_PASSWORD: Chang3d!
+          NEW_BUILD: build/${{ env.APP_ID }}
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: poetry run pytest tests/upgrade/upgrade_from_release.py -v -ra -p no:cacheprovider --splunk-type=external --splunk-host=localhost --splunk-port=8089 --splunk-user=admin --splunk-password='Chang3d!'
 
       - name: Splunk logs on failure
         if: failure()

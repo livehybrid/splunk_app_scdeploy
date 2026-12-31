@@ -18,3 +18,4 @@ vars.sh
 # at build time — silently changing the packaged app. Version determinism for
 # the test env comes from the pyproject pins instead.
 poetry.lock
+build/
