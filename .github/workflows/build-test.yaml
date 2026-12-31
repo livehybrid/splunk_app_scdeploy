@@ -207,6 +207,21 @@ jobs:
             --splunk-hec-port=8088 --splunk-hec-token=abcd1234 \
             --splunkweb-port=8000 $PYTEST_EXTRA
 
+      - name: Browser tests (Playwright)
+        # The Configuration and Inputs pages of the shipped app on the same Splunk:
+        # pages load, controls render, saves read back from raw conf, and no token is
+        # echoed to the DOM or by the handlers. Also after a red pytest.
+        if: ${{ !cancelled() }}
+        uses: livehybrid/deploy-splunk-app-action/playwright@v1
+        env:
+          SPLUNK_WEB_URL: http://localhost:8000
+          SPLUNK_MGMT_URL: https://localhost:8089
+          SPLUNK_USER: admin
+          SPLUNK_PASSWORD: Chang3d!
+        with:
+          ucc-helpers: ucc/ucc-helpers.js
+          artifact-name: e2e-results-${{ matrix.splunk }}
+
       # Last, because it swaps the app under Splunk and restarts it: the latest GitHub
       # release, configured through its own handlers, then this build over it
       # (tests/upgrade/upgrade_from_release.py). Also after a red suite, so one run
