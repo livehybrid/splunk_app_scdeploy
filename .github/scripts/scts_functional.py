@@ -189,7 +189,14 @@ def _secret_encrypted(c: Ctx) -> None:
         "limit_role": "admin",
     })
     # Read the conf through the generic conf endpoint, not the app's handler.
-    status, data = c.rest("GET", c.ns("configs/conf-{}_dest_gitlab/ci_secret_probe".format(APP)))
+    # The write and this read can land on different search heads, and a new stanza takes a
+    # while to reach the others. Retry only "not there yet"; any other answer is final.
+    for attempt in range(12):
+        if attempt:
+            time.sleep(10)
+        status, data = c.rest("GET", c.ns("configs/conf-{}_dest_gitlab/ci_secret_probe".format(APP)))
+        if status != 404:
+            break
     require(status == 200, "conf read answered HTTP {}".format(status))
     stored = json.dumps(data.get("entry", [{}])[0].get("content", {}))
     require(sentinel not in stored, "the destination token is stored in clear text in the conf")
